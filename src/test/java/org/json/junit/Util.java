@@ -117,4 +117,39 @@ public class Util {
             );
         }
     }
+
+    /**
+     * Runs the given code on a dedicated thread with a large (8 MB) stack and
+     * returns whatever it threw.
+     * <p>
+     * The tests may be run with a small stack (for example -Xss512k), which is
+     * not always enough for a recursive parser to reach its default maximum
+     * nesting depth. Running the code on a large stack keeps "rejected by the
+     * nesting depth guard" distinguishable from "ran out of stack": a
+     * StackOverflowError is captured and returned like any other throwable.
+     * @param body the code to run
+     * @return the throwable raised by the code, or null if it completed normally
+     */
+    public static Throwable throwableFromLargeStack(final Runnable body) {
+        final Throwable[] thrown = new Throwable[1];
+        Thread thread = new Thread(null, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    body.run();
+                } catch (Throwable t) {
+                    thrown[0] = t;
+                }
+            }
+        }, "large-stack-test", 8L * 1024L * 1024L);
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while waiting for the large stack test thread", e);
+        }
+        return thrown[0];
+    }
 }
